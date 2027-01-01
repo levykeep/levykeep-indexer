@@ -1,0 +1,75 @@
+package decode
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/levykeep/levykeep-indexer/internal/rpc"
+)
+
+// The fixture is a real getEvents reply from the testnet deployment.
+func fixture(t *testing.T) []rpc.Event {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/events.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply struct {
+		Result rpc.Page `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatal(err)
+	}
+	if len(reply.Result.Events) == 0 {
+		t.Fatal("fixture has no events")
+	}
+	return reply.Result.Events
+}
+
+func TestDecodesEveryRecordedEvent(t *testing.T) {
+	seen := map[string]Event{}
+	for _, raw := range fixture(t) {
+		event, err := FromRPC(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.EstateID != 1 {
+			t.Errorf("%s: estate id %d, want 1", event.Name, event.EstateID)
+		}
+		seen[event.Name] = event
+	}
+	if got := seen["estate_created"].Data["name"]; got != "Palm Court (demo)" {
+		t.Errorf("estate name %v", got)
+	}
+	paid := seen["levy_paid"]
+	if paid.UnitID == nil || paid.Data["to_reserve"] != "250000000" || paid.Data["to_operating"] != "750000000" {
+		t.Errorf("levy_paid decoded as %+v", paid)
+	}
+	if got := seen["reserve_released"].Data["amount"]; got != "500000000" {
+		t.Errorf("released amount %v", got)
+	}
+	if seen["status_changed"].WorkID == nil {
+		t.Error("status_changed has no work id")
+	}
+	if got, ok := seen["operating_spent"].Data["document_hash"].(string); !ok || len(got) != 64 {
+		t.Errorf("document hash %v", got)
+	}
+}
+
+func TestUnknownEventsAreMarked(t *testing.T) {
+	raw := fixture(t)[0]
+	raw.Topic = []string{"AAAADwAAAAVvdGhlcgAAAA==", raw.Topic[1]}
+	if _, err := FromRPC(raw); !errors.Is(err, ErrUnknownEvent) {
+		t.Errorf("got %v, want ErrUnknownEvent", err)
+	}
+}
+
+func TestBadInputReturnsAnError(t *testing.T) {
+	raw := fixture(t)[0]
+	raw.Value = "not xdr"
+	if _, err := FromRPC(raw); err == nil {
+		t.Error("expected an error")
+	}
+}
