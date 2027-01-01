@@ -45,6 +45,8 @@ var secondTopic = map[string]string{
 	"units_sealed":         none,
 	"unit_transferred":     unit,
 	"manager_changed":      none,
+	"chair_vote_cast":      unit,
+	"chair_changed":        none,
 	"fund_opened":          none,
 	"reserve_share_raised": none,
 	"levy_set":             none,
