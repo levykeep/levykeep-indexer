@@ -14,6 +14,8 @@ Stellar RPC servers drop old events; the testnet one keeps about a week. This se
 Stellar RPC -> ingest -> decode -> PostgreSQL -> HTTP API -> levykeep-web
 ```
 
+Estate and job numbers restart with every contract deployment, so use an empty database when the contract addresses change.
+
 Each page of events is saved in the same transaction as the cursor, so a crash cannot lose or repeat a page.
 
 ## Quick start
