@@ -1,0 +1,29 @@
+# Render blueprint: one web service and one database in the same region.
+databases:
+  - name: levykeep-db
+    plan: free
+    region: frankfurt
+services:
+  - type: web
+    name: levykeep-indexer
+    runtime: go
+    plan: free
+    region: frankfurt
+    buildCommand: go build -o bin/indexer ./cmd/indexer
+    startCommand: ./bin/indexer
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: levykeep-db
+          property: connectionString
+      - key: STELLAR_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: REGISTRY_CONTRACT_ID
+        value: CB7QF5Q6CB5PAKBSARFSPPFDIW7WMSJDLJK3LTX5EYONKASP3DLCJSV2
+      - key: FUND_CONTRACT_ID
+        value: CCHDV6ZQPQVZITQISTAATMV3YJVFFPSXFGHNX6XJVI7ASSXMVPTAHQPX
+      - key: WORKS_CONTRACT_ID
+        value: CCWKX4R7NDV2FTJYUIT3SSXACIE5EJ7PMQLCKXHA2FP35OVQSEV2XFIS
+      - key: START_LEDGER
+        value: "6556200"
