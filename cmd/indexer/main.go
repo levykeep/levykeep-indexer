@@ -52,6 +52,11 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("parse START_LEDGER: %w", err)
 	}
 
+	perMinute, err := strconv.ParseUint(envOr("RATE_LIMIT_PER_MINUTE", "120"), 10, 31)
+	if err != nil {
+		return fmt.Errorf("parse RATE_LIMIT_PER_MINUTE: %w", err)
+	}
+
 	db, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		return err
@@ -68,9 +73,13 @@ func run(log *slog.Logger) error {
 		ingester.Run(ctx)
 	}()
 
+	handler := api.Handler(db, log)
+	if perMinute > 0 {
+		handler = api.NewLimiter(int(perMinute), os.Getenv("CLIENT_IP_HEADER")).Wrap(handler)
+	}
 	server := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
-		Handler:           api.Handler(db, log),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      15 * time.Second,
 	}

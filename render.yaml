@@ -27,3 +27,6 @@ services:
         value: CB3TZTFJIGX4KUIEGU6EUSQPWOOEQ7TESCPI733A6G7QIPOSHDXD2JFF
       - key: START_LEDGER
         value: "6557400"
+      # Render's edge sets this. Without it every visitor would share one limit.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

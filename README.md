@@ -41,6 +41,8 @@ curl localhost:8080/v1/estates/1/summary
 | `GET /v1/estates/{id}/ledger.csv` | Every payment in and out as a spreadsheet, oldest first. Dates are UTC and amounts are in whole units with seven decimal places |
 | `GET /v1/works/{id}/events` | One job's history, oldest first |
 
+Each client address can make 120 requests a minute. Over that, the answer is `429` with a `Retry-After` header. Change the limit with `RATE_LIMIT_PER_MINUTE`. Behind a proxy, set `CLIENT_IP_HEADER` to a header that the proxy overwrites with the client's address; otherwise all visitors share one limit.
+
 ## Deploy on Render
 
 `render.yaml` describes the service and its database. In Render, choose **New > Blueprint** and select this repository. Then set the `INDEXER_URL` variable in the `levykeep-web` repository to the service's address and re-run its **Deploy site** workflow.
