@@ -24,6 +24,7 @@ type Reader interface {
 	WorkEvents(ctx context.Context, workID int64) ([]decode.Event, error)
 	Summary(ctx context.Context, estateID int64) (store.Summary, error)
 	Months(ctx context.Context, estateID int64) ([]store.Month, error)
+	Ledger(ctx context.Context, estateID int64, each func(decode.Event) error) error
 }
 
 type server struct {
@@ -40,6 +41,7 @@ func Handler(reader Reader, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /v1/estates/{id}/events", s.estateEvents)
 	mux.HandleFunc("GET /v1/estates/{id}/summary", s.summary)
 	mux.HandleFunc("GET /v1/estates/{id}/months", s.months)
+	mux.HandleFunc("GET /v1/estates/{id}/ledger.csv", s.ledger)
 	mux.HandleFunc("GET /v1/works/{id}/events", s.workEvents)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")

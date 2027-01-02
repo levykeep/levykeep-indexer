@@ -148,16 +148,42 @@ func (s *Store) query(ctx context.Context, sql string, args ...any) ([]decode.Ev
 	if err != nil {
 		return nil, fmt.Errorf("query events: %w", err)
 	}
-	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (decode.Event, error) {
-		var e decode.Event
-		err := row.Scan(&e.ID, &e.Ledger, &e.ClosedAt, &e.TxHash, &e.ContractID, &e.Name, &e.EstateID, &e.WorkID, &e.UnitID, &e.Data)
-		e.ClosedAt = e.ClosedAt.UTC()
-		return e, err
-	})
+	events, err := pgx.CollectRows(rows, scanEvent)
 	if err != nil {
 		return nil, fmt.Errorf("read events: %w", err)
 	}
 	return events, nil
+}
+
+func scanEvent(row pgx.CollectableRow) (decode.Event, error) {
+	var e decode.Event
+	err := row.Scan(&e.ID, &e.Ledger, &e.ClosedAt, &e.TxHash, &e.ContractID, &e.Name, &e.EstateID, &e.WorkID, &e.UnitID, &e.Data)
+	e.ClosedAt = e.ClosedAt.UTC()
+	return e, err
+}
+
+// Ledger calls each for every event that moved an estate's money, oldest
+// first. It holds one event in memory at a time.
+func (s *Store) Ledger(ctx context.Context, estateID int64, each func(decode.Event) error) error {
+	rows, err := s.pool.Query(ctx, "SELECT "+columns+` FROM events
+		WHERE estate_id = $1 AND name IN ('levy_paid', 'operating_spent', 'reserve_released') ORDER BY id`, estateID)
+	if err != nil {
+		return fmt.Errorf("query ledger of estate %d: %w", estateID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		event, err := scanEvent(rows)
+		if err != nil {
+			return fmt.Errorf("read ledger of estate %d: %w", estateID, err)
+		}
+		if err := each(event); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read ledger of estate %d: %w", estateID, err)
+	}
+	return nil
 }
 
 // Summary adds up an estate's money events.

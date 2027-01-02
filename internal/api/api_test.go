@@ -18,6 +18,7 @@ import (
 type fakeReader struct {
 	err      error
 	progress *store.Progress
+	ledger   []decode.Event
 	names    []string
 	before   string
 	limit    int

@@ -38,6 +38,7 @@ curl localhost:8080/v1/estates/1/summary
 | `GET /v1/estates/{id}/events?limit=50&before={eventId}` | Events, newest first. Add `name=levy_paid` to get one kind; repeat it for several |
 | `GET /v1/estates/{id}/summary` | Totals paid in and out |
 | `GET /v1/estates/{id}/months` | The same totals for each calendar month in UTC, from the first event to now. Quiet months are zero |
+| `GET /v1/estates/{id}/ledger.csv` | Every payment in and out as a spreadsheet, oldest first. Dates are UTC and amounts are in whole units with seven decimal places |
 | `GET /v1/works/{id}/events` | One job's history, oldest first |
 
 ## Deploy on Render

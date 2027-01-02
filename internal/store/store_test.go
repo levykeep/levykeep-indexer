@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -92,6 +94,18 @@ func TestStoreRoundTrip(t *testing.T) {
 	last, err := s.EstateEvents(ctx, 1, []string{"levy_paid", "operating_spent"}, paid[2].ID, 3)
 	if err != nil || len(last) != 1 || last[0].Name != "levy_paid" {
 		t.Errorf("second filtered page %v, err %v", last, err)
+	}
+	var ledger1 []string
+	err = s.Ledger(ctx, 1, func(e decode.Event) error {
+		ledger1 = append(ledger1, e.ID)
+		return nil
+	})
+	if err != nil || len(ledger1) != 5 || !slices.IsSorted(ledger1) {
+		t.Errorf("ledger %v, err %v", ledger1, err)
+	}
+	stop := errors.New("stop")
+	if err := s.Ledger(ctx, 1, func(decode.Event) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("stopped ledger returned %v", err)
 	}
 	work, err := s.WorkEvents(ctx, 1)
 	if err != nil || len(work) == 0 || work[0].Name != "work_proposed" {
