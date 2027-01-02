@@ -89,6 +89,20 @@ func TestUnknownEventsAreMarked(t *testing.T) {
 	}
 }
 
+// Recorded from a testnet run, after the fixture was made.
+func TestDecodesAWeight(t *testing.T) {
+	event, err := FromRPC(rpc.Event{
+		Topic: []string{"AAAADwAAAAp3ZWlnaHRfc2V0AAA=", "AAAABQAAAAAAAAAB", "AAAAAwAAAAM="},
+		Value: "AAAAEQAAAAEAAAABAAAADwAAAAZ3ZWlnaHQAAAAAAAMAAGGo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Name != "weight_set" || event.UnitID == nil || *event.UnitID != 3 || event.Data["weight"] != uint32(25_000) {
+		t.Errorf("decoded as %+v", event)
+	}
+}
+
 func TestBadInputReturnsAnError(t *testing.T) {
 	raw := fixture(t)[0]
 	raw.Value = "not xdr"
