@@ -58,6 +58,7 @@ var secondTopic = map[string]string{
 	"vote_opened":          work,
 	"vote_cast":            work,
 	"status_changed":       work,
+	"stage_paid":           work,
 }
 
 // Known reports whether name is an event this version understands.
