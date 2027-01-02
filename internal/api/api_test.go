@@ -32,7 +32,13 @@ func (f *fakeReader) WorkEvents(context.Context, int64) ([]decode.Event, error) 
 	return []decode.Event{{ID: "1", Name: "work_proposed"}}, f.err
 }
 func (f *fakeReader) Summary(_ context.Context, id int64) (store.Summary, error) {
-	return store.Summary{EstateID: id, ToReserve: "75"}, f.err
+	return store.Summary{EstateID: id, Totals: store.Totals{ToReserve: "75"}}, f.err
+}
+func (f *fakeReader) Months(_ context.Context, id int64) ([]store.Month, error) {
+	if id == 2 {
+		return nil, f.err
+	}
+	return []store.Month{{Month: "2027-01", Totals: store.Totals{OperatingSpent: "40"}}}, f.err
 }
 
 func get(t *testing.T, reader *fakeReader, path string) (int, string) {
@@ -52,6 +58,8 @@ func TestRoutes(t *testing.T) {
 		{"/healthz", 200, `"ok"`},
 		{"/v1/estates/1/events", 200, `{"events":[]}`},
 		{"/v1/estates/7/summary", 200, `"estateId":7`},
+		{"/v1/estates/1/months", 200, `{"months":[{"month":"2027-01","payments":0`},
+		{"/v1/estates/2/months", 200, `{"months":[]}`},
 		{"/v1/works/1/events", 200, `work_proposed`},
 		{"/v1/estates/0/events", 400, `positive integer`},
 		{"/v1/estates/abc/summary", 400, `positive integer`},

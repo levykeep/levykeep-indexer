@@ -28,15 +28,37 @@ type Progress struct {
 	CursorAgeSeconds int64  `json:"cursorAgeSeconds"`
 }
 
-// Summary adds up the money that moved through one estate's fund. Amounts are
-// decimal strings in the token's smallest unit.
-type Summary struct {
-	EstateID        int64  `json:"estateId"`
+// Totals adds up money that moved through a fund. Amounts are decimal strings
+// in the token's smallest unit.
+type Totals struct {
 	Payments        int64  `json:"payments"`
 	ToOperating     string `json:"toOperating"`
 	ToReserve       string `json:"toReserve"`
 	OperatingSpent  string `json:"operatingSpent"`
 	ReserveReleased string `json:"reserveReleased"`
+}
+
+// Summary is everything that moved through one estate's fund.
+type Summary struct {
+	EstateID int64 `json:"estateId"`
+	Totals
+}
+
+// Month is what moved in one calendar month, in UTC.
+type Month struct {
+	Month string `json:"month"`
+	Totals
+}
+
+const totals = `
+	count(*) FILTER (WHERE name = 'levy_paid'),
+	coalesce(sum((data->>'to_operating')::numeric) FILTER (WHERE name = 'levy_paid'), 0)::text,
+	coalesce(sum((data->>'to_reserve')::numeric) FILTER (WHERE name = 'levy_paid'), 0)::text,
+	coalesce(sum((data->>'amount')::numeric) FILTER (WHERE name = 'operating_spent'), 0)::text,
+	coalesce(sum((data->>'amount')::numeric) FILTER (WHERE name = 'reserve_released'), 0)::text`
+
+func (t *Totals) fields() []any {
+	return []any{&t.Payments, &t.ToOperating, &t.ToReserve, &t.OperatingSpent, &t.ReserveReleased}
 }
 
 // Open connects to the database and creates the tables if they are missing.
@@ -141,16 +163,33 @@ func (s *Store) query(ctx context.Context, sql string, args ...any) ([]decode.Ev
 // Summary adds up an estate's money events.
 func (s *Store) Summary(ctx context.Context, estateID int64) (Summary, error) {
 	out := Summary{EstateID: estateID}
-	err := s.pool.QueryRow(ctx, `SELECT
-		count(*) FILTER (WHERE name = 'levy_paid'),
-		coalesce(sum((data->>'to_operating')::numeric) FILTER (WHERE name = 'levy_paid'), 0)::text,
-		coalesce(sum((data->>'to_reserve')::numeric) FILTER (WHERE name = 'levy_paid'), 0)::text,
-		coalesce(sum((data->>'amount')::numeric) FILTER (WHERE name = 'operating_spent'), 0)::text,
-		coalesce(sum((data->>'amount')::numeric) FILTER (WHERE name = 'reserve_released'), 0)::text
-		FROM events WHERE estate_id = $1`, estateID).
-		Scan(&out.Payments, &out.ToOperating, &out.ToReserve, &out.OperatingSpent, &out.ReserveReleased)
+	err := s.pool.QueryRow(ctx, "SELECT"+totals+" FROM events WHERE estate_id = $1", estateID).Scan(out.fields()...)
 	if err != nil {
 		return Summary{}, fmt.Errorf("summarise estate %d: %w", estateID, err)
 	}
 	return out, nil
+}
+
+// Months returns an estate's totals for every UTC month from its first event to
+// the current one, oldest first. Quiet months are zero.
+func (s *Store) Months(ctx context.Context, estateID int64) ([]Month, error) {
+	rows, err := s.pool.Query(ctx, `WITH mine AS (
+			SELECT name, data, date_trunc('month', closed_at AT TIME ZONE 'UTC') AS month FROM events WHERE estate_id = $1
+		), calendar AS (
+			SELECT generate_series(min(month), now() AT TIME ZONE 'UTC', interval '1 month') AS month FROM mine
+		)
+		SELECT to_char(month, 'YYYY-MM'),`+totals+`
+		FROM calendar LEFT JOIN mine USING (month) GROUP BY month ORDER BY month`, estateID)
+	if err != nil {
+		return nil, fmt.Errorf("query months of estate %d: %w", estateID, err)
+	}
+	months, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Month, error) {
+		var m Month
+		err := row.Scan(append([]any{&m.Month}, m.fields()...)...)
+		return m, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read months of estate %d: %w", estateID, err)
+	}
+	return months, nil
 }

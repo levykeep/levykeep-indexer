@@ -23,6 +23,7 @@ type Reader interface {
 	EstateEvents(ctx context.Context, estateID int64, names []string, before string, limit int) ([]decode.Event, error)
 	WorkEvents(ctx context.Context, workID int64) ([]decode.Event, error)
 	Summary(ctx context.Context, estateID int64) (store.Summary, error)
+	Months(ctx context.Context, estateID int64) ([]store.Month, error)
 }
 
 type server struct {
@@ -38,6 +39,7 @@ func Handler(reader Reader, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /v1/estates/{id}/events", s.estateEvents)
 	mux.HandleFunc("GET /v1/estates/{id}/summary", s.summary)
+	mux.HandleFunc("GET /v1/estates/{id}/months", s.months)
 	mux.HandleFunc("GET /v1/works/{id}/events", s.workEvents)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -115,6 +117,22 @@ func (s *server) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, summary)
+}
+
+func (s *server) months(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	months, err := s.reader.Months(r.Context(), id)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if months == nil {
+		months = []store.Month{}
+	}
+	reply(w, http.StatusOK, map[string]any{"months": months})
 }
 
 func (s *server) internal(w http.ResponseWriter, err error) {
