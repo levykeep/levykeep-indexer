@@ -16,13 +16,14 @@ import (
 )
 
 type fakeReader struct {
-	err    error
-	names  []string
-	before string
-	limit  int
+	err      error
+	progress *store.Progress
+	names    []string
+	before   string
+	limit    int
 }
 
-func (f *fakeReader) Ping(context.Context) error { return f.err }
+func (f *fakeReader) Progress(context.Context) (*store.Progress, error) { return f.progress, f.err }
 func (f *fakeReader) EstateEvents(_ context.Context, _ int64, names []string, before string, limit int) ([]decode.Event, error) {
 	f.names, f.before, f.limit = names, before, limit
 	return nil, f.err
@@ -63,6 +64,20 @@ func TestRoutes(t *testing.T) {
 		if code != test.code || !strings.Contains(body, test.body) {
 			t.Errorf("%s: got %d %s", test.path, code, body)
 		}
+	}
+}
+
+func TestHealthReportsLag(t *testing.T) {
+	code, body := get(t, &fakeReader{progress: &store.Progress{LastLedger: 900, CursorAgeSeconds: 7200}}, "/healthz")
+	if code != 200 || strings.TrimSpace(body) != `{"status":"ok","lastLedger":900,"cursorAgeSeconds":7200}` {
+		t.Errorf("got %d %s", code, body)
+	}
+	code, body = get(t, &fakeReader{}, "/healthz")
+	if code != 200 || strings.TrimSpace(body) != `{"status":"ok"}` {
+		t.Errorf("before the first save: got %d %s", code, body)
+	}
+	if code, _ = get(t, &fakeReader{err: errors.New("down")}, "/healthz"); code != 503 {
+		t.Errorf("without a database: got %d", code)
 	}
 }
 

@@ -26,6 +26,10 @@ func TestStoreRoundTrip(t *testing.T) {
 		t.Fatalf("first cursor %q, err %v", cursor, err)
 	}
 
+	if progress, err := s.Progress(ctx); err != nil || progress != nil {
+		t.Fatalf("first progress %v, err %v", progress, err)
+	}
+
 	raw, err := os.ReadFile("../decode/testdata/events.json")
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +56,15 @@ func TestStoreRoundTrip(t *testing.T) {
 	}
 	if cursor, _ := s.Cursor(ctx); cursor != reply.Result.Cursor {
 		t.Errorf("cursor %q", cursor)
+	}
+
+	ledger, err := rpc.CursorLedger(reply.Result.Cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress, err := s.Progress(ctx)
+	if err != nil || progress == nil || progress.LastLedger != ledger || progress.CursorAgeSeconds < 0 || progress.CursorAgeSeconds > 60 {
+		t.Errorf("progress %+v, err %v, want ledger %d", progress, err, ledger)
 	}
 
 	summary, err := s.Summary(ctx, 1)

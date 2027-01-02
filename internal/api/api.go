@@ -19,7 +19,7 @@ const (
 
 // Reader is the part of the store the API needs.
 type Reader interface {
-	Ping(ctx context.Context) error
+	Progress(ctx context.Context) (*store.Progress, error)
 	EstateEvents(ctx context.Context, estateID int64, names []string, before string, limit int) ([]decode.Event, error)
 	WorkEvents(ctx context.Context, workID int64) ([]decode.Event, error)
 	Summary(ctx context.Context, estateID int64) (store.Summary, error)
@@ -46,12 +46,17 @@ func Handler(reader Reader, log *slog.Logger) http.Handler {
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	if err := s.reader.Ping(r.Context()); err != nil {
+	progress, err := s.reader.Progress(r.Context())
+	if err != nil {
 		s.log.Error("health check failed", "error", err)
 		reply(w, http.StatusServiceUnavailable, map[string]string{"status": "database unavailable"})
 		return
 	}
-	reply(w, http.StatusOK, map[string]string{"status": "ok"})
+	// Lag does not change the status: a restart would not fix a slow RPC server.
+	reply(w, http.StatusOK, struct {
+		Status string `json:"status"`
+		*store.Progress
+	}{"ok", progress})
 }
 
 func (s *server) estateEvents(w http.ResponseWriter, r *http.Request) {

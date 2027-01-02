@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/levykeep/levykeep-indexer/internal/decode"
+	"github.com/levykeep/levykeep-indexer/internal/rpc"
 )
 
 //go:embed schema.sql
@@ -20,6 +21,12 @@ const columns = "id, ledger, closed_at, tx_hash, contract_id, name, estate_id, w
 
 // Store reads and writes events.
 type Store struct{ pool *pgxpool.Pool }
+
+// Progress says how far ingestion has got.
+type Progress struct {
+	LastLedger       uint32 `json:"lastLedger"`
+	CursorAgeSeconds int64  `json:"cursorAgeSeconds"`
+}
 
 // Summary adds up the money that moved through one estate's fund. Amounts are
 // decimal strings in the token's smallest unit.
@@ -48,8 +55,23 @@ func Open(ctx context.Context, url string) (*Store, error) {
 // Close releases every connection.
 func (s *Store) Close() { s.pool.Close() }
 
-// Ping reports whether the database answers.
-func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+// Progress returns how far ingestion has got, or nil before the first save.
+func (s *Store) Progress(ctx context.Context) (*Progress, error) {
+	var cursor string
+	var age float64
+	err := s.pool.QueryRow(ctx, "SELECT cursor, extract(epoch FROM now() - updated_at)::float8 FROM progress").Scan(&cursor, &age)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read progress: %w", err)
+	}
+	ledger, err := rpc.CursorLedger(cursor)
+	if err != nil {
+		return nil, err
+	}
+	return &Progress{LastLedger: ledger, CursorAgeSeconds: int64(age)}, nil
+}
 
 // Cursor returns the saved position, or an empty string on the first run.
 func (s *Store) Cursor(ctx context.Context) (string, error) {

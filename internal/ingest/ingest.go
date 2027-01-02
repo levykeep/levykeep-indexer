@@ -4,10 +4,7 @@ package ingest
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/levykeep/levykeep-indexer/internal/decode"
@@ -68,7 +65,7 @@ func (i *Ingester) Step(ctx context.Context) (bool, error) {
 	}
 	start := max(i.StartLedger, oldest)
 	if cursor != "" {
-		at, err := ledgerOf(cursor)
+		at, err := rpc.CursorLedger(cursor)
 		if err != nil {
 			return false, err
 		}
@@ -105,19 +102,9 @@ func (i *Ingester) Step(ctx context.Context) (bool, error) {
 	if len(events) > 0 {
 		i.Log.Info("saved events", "count", len(events), "cursor", page.Cursor)
 	}
-	reached, err := ledgerOf(page.Cursor)
+	reached, err := rpc.CursorLedger(page.Cursor)
 	if err != nil {
 		return false, err
 	}
 	return len(page.Events) == pageSize || reached < page.LatestLedger, nil
-}
-
-// ledgerOf reads the ledger number from the top 32 bits of a cursor.
-func ledgerOf(cursor string) (uint32, error) {
-	head, _, _ := strings.Cut(cursor, "-")
-	position, err := strconv.ParseUint(head, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("parse cursor %q: %w", cursor, err)
-	}
-	return uint32(position >> 32), nil
 }

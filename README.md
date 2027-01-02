@@ -34,7 +34,7 @@ curl localhost:8080/v1/estates/1/summary
 
 | Request | Returns |
 | --- | --- |
-| `GET /healthz` | `200` when the database answers |
+| `GET /healthz` | `200` when the database answers, with the last saved ledger and the seconds since it was saved. A growing age means ingestion has stopped |
 | `GET /v1/estates/{id}/events?limit=50&before={eventId}` | Events, newest first. Add `name=levy_paid` to get one kind; repeat it for several |
 | `GET /v1/estates/{id}/summary` | Totals paid in and out |
 | `GET /v1/works/{id}/events` | One job's history, oldest first |
