@@ -19,10 +19,12 @@ const (
 
 // Reader is the part of the store the API needs.
 type Reader interface {
-	Ping(ctx context.Context) error
+	Progress(ctx context.Context) (*store.Progress, error)
 	EstateEvents(ctx context.Context, estateID int64, names []string, before string, limit int) ([]decode.Event, error)
 	WorkEvents(ctx context.Context, workID int64) ([]decode.Event, error)
 	Summary(ctx context.Context, estateID int64) (store.Summary, error)
+	Months(ctx context.Context, estateID int64) ([]store.Month, error)
+	Ledger(ctx context.Context, estateID int64, each func(decode.Event) error) error
 }
 
 type server struct {
@@ -38,6 +40,8 @@ func Handler(reader Reader, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /v1/estates/{id}/events", s.estateEvents)
 	mux.HandleFunc("GET /v1/estates/{id}/summary", s.summary)
+	mux.HandleFunc("GET /v1/estates/{id}/months", s.months)
+	mux.HandleFunc("GET /v1/estates/{id}/ledger.csv", s.ledger)
 	mux.HandleFunc("GET /v1/works/{id}/events", s.workEvents)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -46,12 +50,17 @@ func Handler(reader Reader, log *slog.Logger) http.Handler {
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
-	if err := s.reader.Ping(r.Context()); err != nil {
+	progress, err := s.reader.Progress(r.Context())
+	if err != nil {
 		s.log.Error("health check failed", "error", err)
 		reply(w, http.StatusServiceUnavailable, map[string]string{"status": "database unavailable"})
 		return
 	}
-	reply(w, http.StatusOK, map[string]string{"status": "ok"})
+	// Lag does not change the status: a restart would not fix a slow RPC server.
+	reply(w, http.StatusOK, struct {
+		Status string `json:"status"`
+		*store.Progress
+	}{"ok", progress})
 }
 
 func (s *server) estateEvents(w http.ResponseWriter, r *http.Request) {
@@ -110,6 +119,22 @@ func (s *server) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, summary)
+}
+
+func (s *server) months(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	months, err := s.reader.Months(r.Context(), id)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if months == nil {
+		months = []store.Month{}
+	}
+	reply(w, http.StatusOK, map[string]any{"months": months})
 }
 
 func (s *server) internal(w http.ResponseWriter, err error) {

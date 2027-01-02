@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -27,6 +29,16 @@ type Page struct {
 	Cursor       string  `json:"cursor"`
 	LatestLedger uint32  `json:"latestLedger"`
 	OldestLedger uint32  `json:"oldestLedger"`
+}
+
+// CursorLedger reads the ledger number from the top 32 bits of a cursor.
+func CursorLedger(cursor string) (uint32, error) {
+	head, _, _ := strings.Cut(cursor, "-")
+	position, err := strconv.ParseUint(head, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse cursor %q: %w", cursor, err)
+	}
+	return uint32(position >> 32), nil
 }
 
 // Error is an error reported by the RPC server.
