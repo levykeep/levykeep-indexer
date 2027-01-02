@@ -42,6 +42,7 @@ const (
 var secondTopic = map[string]string{
 	"estate_created":       none,
 	"unit_added":           unit,
+	"weight_set":           unit,
 	"units_sealed":         none,
 	"unit_transferred":     unit,
 	"manager_changed":      none,
