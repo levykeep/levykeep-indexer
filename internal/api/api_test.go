@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,13 +17,14 @@ import (
 
 type fakeReader struct {
 	err    error
+	names  []string
 	before string
 	limit  int
 }
 
 func (f *fakeReader) Ping(context.Context) error { return f.err }
-func (f *fakeReader) EstateEvents(_ context.Context, _ int64, before string, limit int) ([]decode.Event, error) {
-	f.before, f.limit = before, limit
+func (f *fakeReader) EstateEvents(_ context.Context, _ int64, names []string, before string, limit int) ([]decode.Event, error) {
+	f.names, f.before, f.limit = names, before, limit
 	return nil, f.err
 }
 func (f *fakeReader) WorkEvents(context.Context, int64) ([]decode.Event, error) {
@@ -53,6 +55,8 @@ func TestRoutes(t *testing.T) {
 		{"/v1/estates/0/events", 400, `positive integer`},
 		{"/v1/estates/abc/summary", 400, `positive integer`},
 		{"/v1/estates/1/events?limit=201", 400, `between 1 and 200`},
+		{"/v1/estates/1/events?name=levy_paid&name=nope", 400, `unknown event name`},
+		{"/v1/estates/1/events?name=", 400, `unknown event name`},
 		{"/nope", 404, ``},
 	} {
 		code, body := get(t, &fakeReader{}, test.path)
@@ -67,6 +71,14 @@ func TestPagingIsPassedToTheStore(t *testing.T) {
 	get(t, reader, "/v1/estates/1/events?before=abc&limit=10")
 	if reader.before != "abc" || reader.limit != 10 {
 		t.Errorf("got before=%q limit=%d", reader.before, reader.limit)
+	}
+}
+
+func TestNamesArePassedToTheStore(t *testing.T) {
+	reader := &fakeReader{}
+	get(t, reader, "/v1/estates/1/events?name=levy_paid&name=vote_opened")
+	if !slices.Equal(reader.names, []string{"levy_paid", "vote_opened"}) {
+		t.Errorf("got %v", reader.names)
 	}
 }
 

@@ -20,7 +20,7 @@ const (
 // Reader is the part of the store the API needs.
 type Reader interface {
 	Ping(ctx context.Context) error
-	EstateEvents(ctx context.Context, estateID int64, before string, limit int) ([]decode.Event, error)
+	EstateEvents(ctx context.Context, estateID int64, names []string, before string, limit int) ([]decode.Event, error)
 	WorkEvents(ctx context.Context, workID int64) ([]decode.Event, error)
 	Summary(ctx context.Context, estateID int64) (store.Summary, error)
 }
@@ -68,7 +68,14 @@ func (s *server) estateEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	events, err := s.reader.EstateEvents(r.Context(), id, r.URL.Query().Get("before"), limit)
+	names := r.URL.Query()["name"]
+	for _, name := range names {
+		if !decode.Known(name) {
+			fail(w, http.StatusBadRequest, "unknown event name")
+			return
+		}
+	}
+	events, err := s.reader.EstateEvents(r.Context(), id, names, r.URL.Query().Get("before"), limit)
 	s.events(w, events, err)
 }
 

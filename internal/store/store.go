@@ -87,10 +87,11 @@ func (s *Store) Save(ctx context.Context, events []decode.Event, cursor string) 
 }
 
 // EstateEvents returns an estate's events, newest first. Pass the last id of
-// one page as before to get the next page.
-func (s *Store) EstateEvents(ctx context.Context, estateID int64, before string, limit int) ([]decode.Event, error) {
+// one page as before to get the next page. With names, only those events count.
+func (s *Store) EstateEvents(ctx context.Context, estateID int64, names []string, before string, limit int) ([]decode.Event, error) {
 	return s.query(ctx, "SELECT "+columns+` FROM events
-		WHERE estate_id = $1 AND ($2 = '' OR id < $2) ORDER BY id DESC LIMIT $3`, estateID, before, limit)
+		WHERE estate_id = $1 AND ($2 = '' OR id < $2) AND ($3::text[] IS NULL OR name = ANY($3))
+		ORDER BY id DESC LIMIT $4`, estateID, before, names, limit)
 }
 
 // WorkEvents returns everything that happened to one job, oldest first.

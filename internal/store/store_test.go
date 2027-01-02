@@ -63,13 +63,21 @@ func TestStoreRoundTrip(t *testing.T) {
 		t.Errorf("summary %+v, want %+v", summary, want)
 	}
 
-	first, err := s.EstateEvents(ctx, 1, "", 10)
+	first, err := s.EstateEvents(ctx, 1, nil, "", 10)
 	if err != nil || len(first) != 10 {
 		t.Fatalf("first page has %d events, err %v", len(first), err)
 	}
-	rest, err := s.EstateEvents(ctx, 1, first[9].ID, 200)
+	rest, err := s.EstateEvents(ctx, 1, nil, first[9].ID, 200)
 	if err != nil || len(rest) != len(events)-10 {
 		t.Errorf("second page has %d events, err %v", len(rest), err)
+	}
+	paid, err := s.EstateEvents(ctx, 1, []string{"levy_paid", "operating_spent"}, "", 3)
+	if err != nil || len(paid) != 3 {
+		t.Fatalf("filtered page has %d events, err %v", len(paid), err)
+	}
+	last, err := s.EstateEvents(ctx, 1, []string{"levy_paid", "operating_spent"}, paid[2].ID, 3)
+	if err != nil || len(last) != 1 || last[0].Name != "levy_paid" {
+		t.Errorf("second filtered page %v, err %v", last, err)
 	}
 	work, err := s.WorkEvents(ctx, 1)
 	if err != nil || len(work) == 0 || work[0].Name != "work_proposed" {

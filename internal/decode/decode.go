@@ -60,6 +60,12 @@ var secondTopic = map[string]string{
 	"status_changed":       work,
 }
 
+// Known reports whether name is an event this version understands.
+func Known(name string) bool {
+	_, known := secondTopic[name]
+	return known
+}
+
 // FromRPC decodes one event.
 func FromRPC(raw rpc.Event) (Event, error) {
 	topics := make([]any, len(raw.Topic))
