@@ -73,3 +73,18 @@ func TestBadInputReturnsAnError(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+// Recorded from a testnet run, after the fixture was made.
+func TestDecodesAPaidStage(t *testing.T) {
+	event, err := FromRPC(rpc.Event{
+		ID:    "0028223703275851776-0000000000",
+		Topic: []string{"AAAADwAAAApzdGFnZV9wYWlkAAA=", "AAAABQAAAAAAAAAB", "AAAABQAAAAAAAAAB"},
+		Value: "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAL68IAAAAADwAAAAVzdGFnZQAAAAAAAAMAAAAB",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.WorkID == nil || *event.WorkID != 1 || event.Data["stage"] != uint32(1) || event.Data["amount"] != "200000000" {
+		t.Errorf("decoded as %+v", event)
+	}
+}
