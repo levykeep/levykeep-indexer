@@ -42,8 +42,12 @@ const (
 var secondTopic = map[string]string{
 	"estate_created":       none,
 	"unit_added":           unit,
+	"weight_set":           unit,
 	"units_sealed":         none,
 	"unit_transferred":     unit,
+	"recovery_requested":   unit,
+	"recovery_stopped":     unit,
+	"unit_recovered":       unit,
 	"manager_changed":      none,
 	"chair_vote_cast":      unit,
 	"chair_changed":        none,
@@ -58,6 +62,7 @@ var secondTopic = map[string]string{
 	"vote_opened":          work,
 	"vote_cast":            work,
 	"status_changed":       work,
+	"stage_paid":           work,
 }
 
 // Known reports whether name is an event this version understands.
